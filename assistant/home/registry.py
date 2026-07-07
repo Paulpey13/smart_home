@@ -1,4 +1,4 @@
-"""Device and scene registry: resolves spoken names to configured entries."""
+﻿"""Device and scene registry: resolves spoken names to configured entries."""
 
 import unicodedata
 
@@ -53,7 +53,7 @@ class HomeRegistry:
             lines.append(
                 f"- {key} : {cfg.get('name', key)} "
                 f"({cfg.get('category', '?')}, piece : {cfg.get('room', '?')})"
-                + (f" — alias : {aliases}" if aliases else "")
+                + (f" : alias : {aliases}" if aliases else "")
             )
         return "\n".join(lines)
 
@@ -65,6 +65,6 @@ class HomeRegistry:
             aliases = ", ".join(cfg.get("aliases", []))
             lines.append(
                 f"- {key} : {cfg.get('name', key)}"
-                + (f" — alias : {aliases}" if aliases else "")
+                + (f" : alias : {aliases}" if aliases else "")
             )
         return "\n".join(lines)

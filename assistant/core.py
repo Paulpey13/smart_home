@@ -1,4 +1,4 @@
-"""Main orchestration: wake word -> record -> STT -> streamed LLM + tools -> TTS.
+﻿"""Main orchestration: wake word -> record -> STT -> streamed LLM + tools -> TTS.
 
 Latency design:
 - wake word runs offline (Vosk, grammar restricted to the wake phrases);
@@ -19,6 +19,7 @@ Conversation lifecycle:
 import threading
 import time
 
+from .audio.claps import ClapDetector
 from .audio.microphone import Microphone
 from .audio.recorder import CommandRecorder
 from .audio.speaker import Speaker, beep
@@ -61,6 +62,18 @@ class Assistant:
         self.follow_up_enabled = audio_cfg.get("follow_up_enabled", True)
         self.follow_up_sec = audio_cfg.get("follow_up_sec", 6)
 
+        # Clap patterns: {count: [actions]}, detection runs during wake-wait.
+        claps_cfg = settings.claps
+        self.clap_actions = {
+            int(count): actions
+            for count, actions in (claps_cfg.get("actions") or {}).items()
+        }
+        self.clap_detector = (
+            ClapDetector(claps_cfg, self.mic.sample_rate)
+            if claps_cfg.get("enabled", False) and self.clap_actions
+            else None
+        )
+
         self.idle_sec = settings.memory.get("conversation_idle_min", 5) * 60
         self.max_history = settings.memory.get("max_history_messages", 24)
         self.recent_summaries_n = settings.memory.get("recent_summaries", 8)
@@ -83,8 +96,8 @@ class Assistant:
         """Fetch the Tuya token before the first command needs it."""
         try:
             self.tuya.token()
-        except Exception:
-            pass  # surfaced later with context if a real command fails
+        except Exception as e:
+            print(f"  (avertissement : Tuya injoignable au demarrage : {e})")
 
     def _idle_archiver(self):
         """Archive idle conversations without blocking the voice loop."""
@@ -103,6 +116,13 @@ class Assistant:
     # ------------------------------------------------------------------
     def _open_conversation(self):
         with self._conv_lock:
+            # Hot-reload devices/scenes: config edits apply without restart.
+            try:
+                self.settings.reload_home()
+                self.registry.devices = self.settings.devices
+                self.registry.scenes = self.settings.scenes
+            except Exception as e:
+                print(f"  (rechargement config impossible : {e})")
             self.conversation_id = self.memory.start_conversation()
             self.history = []
             memories = self.memory.recent_summaries(self.recent_summaries_n)
@@ -211,7 +231,15 @@ class Assistant:
 
         self.mic.start()
         phrases = ", ".join(f"'{p}'" for p in wake.phrases[:3])
-        print(f"\n=== {self.settings.name} en ecoute — dis {phrases} ===")
+        print(f"\n=== {self.settings.name} en ecoute : dis {phrases} ===")
+        print(
+            f"    {len(self.registry.devices)} device(s), "
+            f"{len(self.registry.scenes)} scene(s), "
+            f"{self.memory.conversation_count()} conversation(s) en memoire."
+        )
+        if self.clap_detector:
+            counts = ", ".join(str(c) for c in sorted(self.clap_actions))
+            print(f"    Claps actifs : sequences de {counts} claps.")
         print("    Ctrl+C pour quitter.\n")
 
         try:
@@ -233,10 +261,33 @@ class Assistant:
             self.memory.close()
             print("A bientot.")
 
+    def _handle_claps(self, count):
+        """Execute the actions mapped to a clap count (no LLM, instant)."""
+        actions = self.clap_actions.get(count)
+        if not actions:
+            counts = ", ".join(str(c) for c in sorted(self.clap_actions))
+            print(f"  [claps] {count} claps, aucune action configuree (config : {counts})")
+            return
+        print(f"  [claps] {count} claps detectes")
+        beep(1200, 0.08)
+
+        def execute():
+            try:
+                results = self.controller.run_actions(actions)
+                print("  [claps] " + " ".join(results))
+            except Exception as e:
+                print(f"  [claps] erreur : {e}")
+
+        # Background thread: the mic goes back to listening immediately.
+        threading.Thread(target=execute, daemon=True).start()
+
     def _voice_round(self, wake):
-        """One wake -> dialogue cycle."""
+        """One wake -> dialogue cycle (or a clap pattern shortcut)."""
         print("  En attente du wake word...")
-        wake.wait(self.mic)
+        event, value = wake.wait(self.mic, self.clap_detector)
+        if event == "claps":
+            self._handle_claps(value)
+            return
 
         # Beep = "I am listening", then drop anything captured meanwhile
         # (including the beep itself) so the recording starts clean.
@@ -255,7 +306,7 @@ class Assistant:
                 break
             if not user_text:
                 print(
-                    f"  (rien entendu — niveau micro max : "
+                    f"  (rien entendu : niveau micro max : "
                     f"{self.recorder.last_max_rms:.0f}, seuil : "
                     f"{self.recorder.silence_threshold}. Si tu parlais, "
                     f"baisse silence_threshold dans config/assistant.yaml "
@@ -280,7 +331,7 @@ class Assistant:
 
     def run_text(self):
         """Text REPL, handy to test tools and memory without a microphone."""
-        print(f"\n=== {self.settings.name} (mode texte) — 'quit' pour sortir ===\n")
+        print(f"\n=== {self.settings.name} (mode texte) : 'quit' pour sortir ===\n")
         try:
             while True:
                 try:

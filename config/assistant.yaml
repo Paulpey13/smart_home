@@ -33,6 +33,25 @@ audio:
   follow_up_enabled: true   # apres une reponse, continue d'ecouter sans wake word
   follow_up_sec: 6          # temps laisse pour enchainer sans redire le wake word
 
+claps:
+  # Detection des claquements de mains (100 % local, actif pendant la veille).
+  # Un seul clap est volontairement ignore (trop de faux positifs) :
+  # configurer uniquement des sequences de 2 claps ou plus.
+  # Calibrer avec : python main.py --mic-test (les claps y sont affiches).
+  enabled: true
+  min_peak: 6000        # amplitude minimale d'un clap (0-32767)
+  peak_over_noise: 8    # le pic doit depasser N fois le bruit ambiant
+  min_gap_sec: 0.15     # ecart minimal entre deux claps
+  max_gap_sec: 0.8      # silence qui termine la sequence
+  decay_ratio: 0.25     # un clap doit retomber sous 25 % du pic en ~100 ms
+  # nombre de claps -> liste d'actions ({device, action} ou {scene})
+  actions:
+    2:
+      - device: prise_salon
+        action: toggle
+    3:
+      - scene: bonne_nuit
+
 models:
   llm: mistral-large-latest        # cerveau principal (outils, conversation)
   llm_light: mistral-small-latest  # taches legeres (resumes de conversations)

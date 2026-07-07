@@ -46,18 +46,29 @@ class WakeWordListener:
         t = text.lower()
         return any(p in t for p in self.phrases)
 
-    def wait(self, mic):
-        """Block until a wake phrase is heard on the microphone."""
+    def wait(self, mic, clap_detector=None):
+        """Block until a wake phrase or a clap pattern is heard.
+
+        Returns ("wake", None) or ("claps", count). Each audio block is fed
+        to both Vosk and the clap detector, so both run on a single stream.
+        """
         recognizer = self._new_recognizer()
         while True:
             data = mic.read()
+
+            if clap_detector is not None:
+                count = clap_detector.process(data)
+                if count:
+                    mic.drain()
+                    return "claps", count
+
             if recognizer.AcceptWaveform(data):
                 result = json.loads(recognizer.Result())
                 if self._detected(result.get("text", "")):
                     mic.drain()
-                    return
+                    return "wake", None
             else:
                 partial = json.loads(recognizer.PartialResult())
                 if self._detected(partial.get("partial", "")):
                     mic.drain()
-                    return
+                    return "wake", None

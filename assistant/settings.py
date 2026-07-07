@@ -46,6 +46,7 @@ class Settings:
         self.models = cfg.get("models", {})
         self.tts = cfg.get("tts", {})
         self.memory = cfg.get("memory", {})
+        self.claps = cfg.get("claps", {})
 
         self.devices = _load_yaml("devices.yaml").get("devices", {})
         self.scenes = _load_yaml("scenes.yaml").get("scenes", {})
@@ -56,6 +57,11 @@ class Settings:
         self.tuya_base_url = os.environ.get("BASE_URL", "https://openapi.tuyaeu.com")
 
         DATA_DIR.mkdir(exist_ok=True)
+
+    def reload_home(self):
+        """Re-read devices/scenes so config edits apply without restarting."""
+        self.devices = _load_yaml("devices.yaml").get("devices", {})
+        self.scenes = _load_yaml("scenes.yaml").get("scenes", {})
 
     @property
     def db_path(self):

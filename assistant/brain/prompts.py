@@ -2,6 +2,19 @@
 
 from datetime import datetime
 
+# strftime day/month names follow the C locale (English) on Windows:
+# format the date in French explicitly.
+_DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+_MONTHS = [
+    "janvier", "fevrier", "mars", "avril", "mai", "juin",
+    "juillet", "aout", "septembre", "octobre", "novembre", "decembre",
+]
+
+
+def _now_fr():
+    n = datetime.now()
+    return f"{_DAYS[n.weekday()]} {n.day} {_MONTHS[n.month - 1]} {n.year}, {n:%H:%M}"
+
 SYSTEM_TEMPLATE = """Tu es {name}, l'assistant vocal de la maison de Paul, dans l'esprit de Jarvis dans Iron Man : efficace, un peu d'esprit, jamais bavard.
 
 Date et heure actuelles : {now}.
@@ -34,7 +47,7 @@ def build_system_prompt(name, registry, memories):
 
     return SYSTEM_TEMPLATE.format(
         name=name,
-        now=datetime.now().strftime("%A %d %B %Y, %H:%M"),
+        now=_now_fr(),
         devices=registry.describe_devices(),
         scenes=registry.describe_scenes(),
         memories=memory_lines,

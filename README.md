@@ -1,4 +1,4 @@
-# Smart Home — Assistant vocal maison (facon Jarvis)
+﻿# Smart Home : Assistant vocal maison (facon Jarvis)
 
 Assistant vocal pour toute la maison : wake word local ("Jarvis", "Ok Mistral"...),
 comprehension et reponses via l'API Mistral, controle des objets connectes Tuya,
@@ -21,13 +21,33 @@ micro (en continu)
 Apres chaque reponse, une fenetre de "suite de conversation" reste ouverte
 quelques secondes : on peut enchainer sans redire le wake word.
 
+## Claps (claquements de mains)
+
+Pendant la veille, le micro detecte aussi les sequences de claps, 100 % en
+local (zero API) : un clap est un pic bref et large qui retombe en moins de
+100 ms, ce qui le distingue de la parole. Le seuil s'adapte au bruit ambiant.
+
+Configuration dans `config/assistant.yaml`, section `claps` :
+
+```yaml
+actions:
+  2:                       # 2 claps : bascule la prise du salon
+    - device: prise_salon
+      action: toggle
+  3:                       # 3 claps : scene bonne nuit
+    - scene: bonne_nuit
+```
+
+Un clap isole est ignore volontairement (porte qui claque, objet qui tombe).
+Calibrer avec `python main.py --mic-test` : chaque clap detecte s'affiche.
+
 ## Memoire long terme (economie de tokens)
 
 Deux niveaux, stockes dans `data/memory.db` (SQLite) :
 
 1. **Index leger** : chaque conversation terminee est resumee par `mistral-small`
    (2-3 phrases + mots-cles). Les derniers resumes sont injectes dans le prompt
-   systeme — l'assistant "se souvient" des sujets recents pour quelques tokens.
+   systeme : l'assistant "se souvient" des sujets recents pour quelques tokens.
 2. **Archive complete** : toutes les transcriptions sont conservees. Si besoin,
    le LLM appelle `search_memory` (recherche plein texte FTS5) puis
    `read_conversation` pour relire le detail d'une discussion passee.
@@ -56,6 +76,7 @@ smart_home/
 │   └── home/                client Tuya, registre devices/scenes, controleur
 ├── scripts/
 │   └── tuya_inspect.py      liste l'etat et les commandes d'un device Tuya
+├── tests/                   suite pytest (claps, memoire, audio, registre)
 ├── data/                    memory.db (cree automatiquement)
 ├── models/                  (optionnel) modele Vosk extrait manuellement
 └── legacy/                  anciens prototypes
@@ -121,7 +142,14 @@ Exemples a l'oral :
 4. (Optionnel) L'utiliser dans des scenes de `config/scenes.yaml`.
 
 Aucun changement de code necessaire : le LLM decouvre les devices et scenes
-via le prompt systeme.
+via le prompt systeme, et `devices.yaml` / `scenes.yaml` sont recharges a
+chaque nouvelle conversation (pas besoin de redemarrer).
+
+## Tests
+
+```bash
+python -m pytest
+```
 
 ## Changer le wake word
 

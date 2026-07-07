@@ -96,7 +96,10 @@ class Brain:
 
             if not tool_calls:
                 emitter.flush()
-                history.append({"role": "assistant", "content": emitter.text or content})
+                # History records this round's text only (earlier rounds are
+                # already in their own assistant messages); memory gets the
+                # full spoken text via the return value.
+                history.append({"role": "assistant", "content": content or emitter.text})
                 return emitter.text or content
 
             history.append(

@@ -1,4 +1,4 @@
-"""Entry point of the smart home voice assistant.
+﻿"""Entry point of the smart home voice assistant.
 
 Usage:
     python main.py            voice mode (wake word + microphone)
@@ -14,7 +14,8 @@ from assistant.settings import Settings
 
 
 def mic_test(settings):
-    """Print live RMS levels so the user can tune audio.silence_threshold."""
+    """Live RMS levels + clap detection, to tune silence_threshold and claps."""
+    from assistant.audio.claps import ClapDetector
     from assistant.audio.microphone import Microphone
 
     audio_cfg = settings.audio
@@ -23,18 +24,29 @@ def mic_test(settings):
         sample_rate=audio_cfg.get("sample_rate", 16000),
         block_size=audio_cfg.get("block_size", 4000),
     )
+    claps = ClapDetector(settings.claps, mic.sample_rate)
     mic.start()
-    print(f"\nTest micro — seuil actuel : {threshold}. Parle normalement.")
-    print("Le niveau doit depasser nettement le seuil quand tu parles,")
-    print("et rester en dessous quand tu te tais. Ctrl+C pour quitter.\n")
+    print(f"\nTest micro : seuil parole actuel : {threshold}.")
+    print("Parle normalement : le niveau doit depasser nettement le seuil,")
+    print("et rester en dessous quand tu te tais. Claque aussi des mains :")
+    print("chaque clap et chaque sequence detectee s'affichent. Ctrl+C pour quitter.\n")
+    seen_claps = 0
     try:
         while True:
-            level = mic.rms(mic.read())
+            data = mic.read()
+            level = mic.rms(data)
+            pattern = claps.process(data)
             bar = "#" * min(60, int(level / 25))
             marker = " <-- PAROLE" if level > threshold else ""
+            if claps.total_claps > seen_claps:
+                seen_claps = claps.total_claps
+                marker += " [CLAP]"
             print(f"  {level:6.0f} |{bar}{marker}")
+            if pattern:
+                print(f"  >>> SEQUENCE : {pattern} claps "
+                      f"(bruit ambiant estime : {claps.noise_floor:.0f})")
     except KeyboardInterrupt:
-        print("\nFin du test.")
+        print(f"\nFin du test. Claps detectes au total : {claps.total_claps}.")
     finally:
         mic.stop()
 

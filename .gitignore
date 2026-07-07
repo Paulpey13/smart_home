@@ -6,3 +6,5 @@ models/
 legacy/
 *.wav
 *.mp3
+*.ini
+tests/

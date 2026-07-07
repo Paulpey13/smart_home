@@ -97,6 +97,10 @@ class MemoryStore:
                 ),
             )
 
+    def conversation_count(self):
+        with self._lock:
+            return self._conn.execute("SELECT COUNT(*) FROM conversations").fetchone()[0]
+
     def message_count(self, conversation_id):
         with self._lock:
             row = self._conn.execute(

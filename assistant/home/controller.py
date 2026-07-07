@@ -47,20 +47,30 @@ class HomeController:
         return f"Etat de {cfg.get('name', key)} : {status}"
 
     # ------------------------------------------------------------------
-    # Scenes
+    # Generic action lists (used by scenes and clap patterns)
     # ------------------------------------------------------------------
-    def run_scene(self, spoken_scene):
-        key = self.registry.find_scene(spoken_scene)
-        if key is None:
-            return f"Scene inconnue : '{spoken_scene}'. Scenes disponibles : {', '.join(self.registry.scenes)}."
-
-        cfg = self.registry.scenes[key]
+    def run_actions(self, actions, _depth=0):
+        """Execute a list of {device, action} or {scene: name} entries."""
+        if _depth > 3:
+            return ["Imbrication de scenes trop profonde, execution stoppee."]
         results = []
-        for action in cfg.get("actions", []):
+        for action in actions or []:
+            if "scene" in action:
+                results.append(self.run_scene(action["scene"], _depth=_depth + 1))
+                continue
             device = action.get("device", "")
             act = str(action.get("action", "")).lower()
             if act in ("on", "off", "toggle"):
                 results.append(self.set_power(device, act))
             else:
                 results.append(f"Action non supportee : {act} sur {device}.")
+        return results
+
+    def run_scene(self, spoken_scene, _depth=0):
+        key = self.registry.find_scene(spoken_scene)
+        if key is None:
+            return f"Scene inconnue : '{spoken_scene}'. Scenes disponibles : {', '.join(self.registry.scenes)}."
+
+        cfg = self.registry.scenes[key]
+        results = self.run_actions(cfg.get("actions", []), _depth=_depth)
         return f"Scene '{cfg.get('name', key)}' executee. " + " ".join(results)
