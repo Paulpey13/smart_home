@@ -2,13 +2,14 @@ FROM python:3.11-slim
 
 # System libraries:
 # - libportaudio2: microphone capture (sounddevice)
-# - ALSA + SDL2 mixer: audio playback (pygame)
+# - ALSA + SDL2 mixer + glib: audio playback (pygame)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libportaudio2 \
     libasound2 \
     alsa-utils \
     libsdl2-2.0-0 \
     libsdl2-mixer-2.0-0 \
+    libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -1,10 +1,10 @@
-# Scenes / ambiances : une scene regroupe plusieurs actions sur les devices.
+# Scenes / moods: a scene groups several actions on the devices.
 #
-# Chaque scene :
-#   name    : nom lisible
-#   aliases : comment la declencher a l'oral
-#   actions : liste d'actions { device: <cle de devices.yaml>, action: on|off }
-#             (d'autres actions viendront : brightness, color, ...)
+# Each scene:
+#   name    : human-readable name
+#   aliases : how to trigger it out loud
+#   actions : list of actions { device: <key from devices.yaml>, action: on|off|toggle }
+#             or { scene: <key of another scene> } (nesting allowed, depth <= 3)
 
 scenes:
   cinema:

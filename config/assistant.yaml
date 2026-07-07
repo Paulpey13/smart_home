@@ -1,11 +1,11 @@
-# Configuration generale de l'assistant vocal.
+# General configuration of the voice assistant.
 
 name: Jarvis
 language: fr
 
 wake:
-  # Phrases qui reveillent l'assistant (detectees en local par Vosk, hors ligne).
-  # Vosk transcrit parfois mal les noms propres : on ajoute des variantes proches.
+  # Phrases that wake the assistant (detected locally by Vosk, offline).
+  # Vosk sometimes mis-transcribes proper nouns: add close variants.
   phrases:
     - jarvis
     - ok jarvis
@@ -14,37 +14,36 @@ wake:
     - okay mistral
     - gervais
     - ok gervais
-  # Modele Vosk francais (telecharge automatiquement au premier lancement,
-  # ou a extraire manuellement dans models/ depuis https://alphacephei.com/vosk/models)
+  # French Vosk model (downloaded automatically on first run, or extract it
+  # manually into models/ from https://alphacephei.com/vosk/models)
   vosk_model: vosk-model-small-fr-0.22
-  # Restreint la reconnaissance aux wake phrases uniquement :
-  # beaucoup plus fiable et moins gourmand en CPU. Mettre false pour revenir
-  # a la dictee complete.
+  # Restrict recognition to the wake phrases only: far more reliable and
+  # cheaper on CPU. Set to false to fall back to full dictation.
   use_grammar: true
 
 audio:
   sample_rate: 16000
-  block_size: 4000          # ~250 ms par bloc
-  command_max_sec: 10       # duree max d'une commande vocale (une fois qu'on parle)
-  silence_threshold: 250    # energie RMS en dessous de laquelle c'est du silence
-                            # (calibrer avec : python main.py --mic-test)
-  silence_sec: 1.2          # silence qui marque la fin de la commande
-  speech_onset_sec: 5       # temps laisse pour commencer a parler apres le wake word
-  follow_up_enabled: true   # apres une reponse, continue d'ecouter sans wake word
-  follow_up_sec: 6          # temps laisse pour enchainer sans redire le wake word
+  block_size: 4000          # ~250 ms per block
+  command_max_sec: 10       # max duration of a voice command (once speaking)
+  silence_threshold: 250    # RMS energy below this is considered silence
+                            # (calibrate with: python main.py --mic-test)
+  silence_sec: 1.2          # trailing silence that ends the command
+  speech_onset_sec: 5       # time allowed to start speaking after the wake word
+  follow_up_enabled: true   # after a reply, keep listening without wake word
+  follow_up_sec: 6          # time allowed to follow up without the wake word
 
 claps:
-  # Detection des claquements de mains (100 % local, actif pendant la veille).
-  # Un seul clap est volontairement ignore (trop de faux positifs) :
-  # configurer uniquement des sequences de 2 claps ou plus.
-  # Calibrer avec : python main.py --mic-test (les claps y sont affiches).
+  # Hand clap detection (100% local, active while idle).
+  # A single clap is ignored on purpose (too many false positives):
+  # only configure sequences of 2 claps or more.
+  # Calibrate with: python main.py --mic-test (detected claps are displayed).
   enabled: true
-  min_peak: 6000        # amplitude minimale d'un clap (0-32767)
-  peak_over_noise: 8    # le pic doit depasser N fois le bruit ambiant
-  min_gap_sec: 0.15     # ecart minimal entre deux claps
-  max_gap_sec: 0.8      # silence qui termine la sequence
-  decay_ratio: 0.25     # un clap doit retomber sous 25 % du pic en ~100 ms
-  # nombre de claps -> liste d'actions ({device, action} ou {scene})
+  min_peak: 6000        # minimal clap amplitude (0-32767)
+  peak_over_noise: 8    # the peak must exceed N times the ambient noise
+  min_gap_sec: 0.15     # minimal gap between two claps
+  max_gap_sec: 0.8      # silence that ends the sequence
+  decay_ratio: 0.25     # a clap must fall below 25% of its peak within ~100 ms
+  # clap count -> list of actions ({device, action} or {scene})
   actions:
     2:
       - device: prise_salon
@@ -53,18 +52,18 @@ claps:
       - scene: bonne_nuit
 
 models:
-  llm: mistral-large-latest        # cerveau principal (outils, conversation)
-  llm_light: mistral-small-latest  # taches legeres (resumes de conversations)
-  stt: voxtral-mini-latest         # transcription des commandes
-  tts: voxtral-mini-tts-2603       # synthese vocale
+  llm: mistral-large-latest        # main brain (tools, conversation)
+  llm_light: mistral-small-latest  # light tasks (conversation summaries)
+  stt: voxtral-mini-latest         # command transcription
+  tts: voxtral-mini-tts-2603       # speech synthesis
 
 tts:
   enabled: true
-  # Voix clonee (celle de Paul). Laisser vide pour la voix par defaut.
+  # Cloned voice (Paul's). Leave empty for the default voice.
   voice_id: "7f80dcec-7fd8-4f6d-87aa-60c4aecf4735"
 
 memory:
   db_file: data/memory.db
-  recent_summaries: 8          # nb de resumes injectes dans le prompt systeme
-  max_history_messages: 24     # nb de messages gardes dans le contexte LLM
-  conversation_idle_min: 5     # minutes sans interaction avant archivage de la conversation
+  recent_summaries: 8          # number of summaries injected in the system prompt
+  max_history_messages: 24     # number of messages kept in the LLM context
+  conversation_idle_min: 5     # minutes without interaction before archiving

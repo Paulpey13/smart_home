@@ -1,149 +1,173 @@
-﻿# Smart Home : Assistant vocal maison (facon Jarvis)
+# Smart Home : a Jarvis-style home voice assistant
 
-Assistant vocal pour toute la maison : wake word local ("Jarvis", "Ok Mistral"...),
-comprehension et reponses via l'API Mistral, controle des objets connectes Tuya,
-memoire long terme des conversations, scenes/ambiances, minuteurs.
+Whole-house voice assistant: local wake word ("Jarvis", "Ok Mistral"...),
+understanding and replies through the Mistral API, Tuya smart device control,
+long-term conversation memory, scenes/moods, hand clap shortcuts, voice timers.
 
-## Fonctionnement
+## How it works
 
 ```
-micro (en continu)
-  └─ Vosk (local, hors ligne) ──> detection du wake word     [0 appel API en veille]
-       └─ enregistrement de la commande (fin sur silence)
-            └─ Voxtral STT ──> texte
-                 └─ Mistral Large + outils ──> action / reponse
-                      ├─ outils maison  : control_device, get_device_status, activate_scene
-                      ├─ outils memoire : search_memory, read_conversation
-                      ├─ minuteurs      : set_timer, cancel_timer, list_timers
-                      └─ Voxtral TTS (voix clonee) ──> reponse a voix haute
+microphone (always on)
+  └─ Vosk (local, offline) ──> wake word detection          [0 API calls while idle]
+  └─ clap detector (local) ──> 2/3/4 claps -> direct actions
+       └─ command recording (ends on silence)
+            └─ Voxtral STT ──> text
+                 └─ Mistral Large (streamed) + tools ──> action / reply
+                      ├─ home tools   : control_device, get_device_status, activate_scene
+                      ├─ memory tools : search_memory, read_conversation
+                      ├─ timers       : set_timer, cancel_timer, list_timers
+                      └─ Voxtral TTS (cloned voice) ──> spoken reply
 ```
 
-Apres chaque reponse, une fenetre de "suite de conversation" reste ouverte
-quelques secondes : on peut enchainer sans redire le wake word.
+After each reply, a short follow-up window stays open: you can keep talking
+without repeating the wake word.
 
-## Claps (claquements de mains)
+## Claps
 
-Pendant la veille, le micro detecte aussi les sequences de claps, 100 % en
-local (zero API) : un clap est un pic bref et large qui retombe en moins de
-100 ms, ce qui le distingue de la parole. Le seuil s'adapte au bruit ambiant.
+While idle, the microphone also detects clap sequences, 100% locally (zero
+API): a clap is a short broadband spike that dies out within ~100 ms, which
+distinguishes it from speech. The threshold adapts to the ambient noise.
 
-Configuration dans `config/assistant.yaml`, section `claps` :
+Configured in `config/assistant.yaml`, `claps` section:
 
 ```yaml
 actions:
-  2:                       # 2 claps : bascule la prise du salon
+  2:                       # 2 claps: toggle the living room plug
     - device: prise_salon
       action: toggle
-  3:                       # 3 claps : scene bonne nuit
+  3:                       # 3 claps: good night scene
     - scene: bonne_nuit
 ```
 
-Un clap isole est ignore volontairement (porte qui claque, objet qui tombe).
-Calibrer avec `python main.py --mic-test` : chaque clap detecte s'affiche.
+A single clap is ignored on purpose (slamming door, dropped object).
+Calibrate with `python main.py --mic-test`: every detected clap is displayed.
 
-## Memoire long terme (economie de tokens)
+## Long-term memory (token efficient)
 
-Deux niveaux, stockes dans `data/memory.db` (SQLite) :
+Two levels, stored in `data/memory.db` (SQLite):
 
-1. **Index leger** : chaque conversation terminee est resumee par `mistral-small`
-   (2-3 phrases + mots-cles). Les derniers resumes sont injectes dans le prompt
-   systeme : l'assistant "se souvient" des sujets recents pour quelques tokens.
-2. **Archive complete** : toutes les transcriptions sont conservees. Si besoin,
-   le LLM appelle `search_memory` (recherche plein texte FTS5) puis
-   `read_conversation` pour relire le detail d'une discussion passee.
+1. **Light index**: every finished conversation is summarized by
+   `mistral-small` (2-3 sentences + keywords). The latest summaries are
+   injected in the system prompt: the assistant "remembers" recent topics
+   for a handful of tokens.
+2. **Full archive**: every transcript is kept. When needed, the LLM calls
+   `search_memory` (FTS5 full-text search) then `read_conversation` to
+   re-read the details of a past discussion.
 
-Une conversation est archivee apres 5 minutes d'inactivite (configurable) ou a
-l'arret du programme.
+A conversation is archived after 5 minutes of inactivity (configurable) or
+when the program stops.
 
-## Structure du projet
+## Project layout
 
 ```
 smart_home/
-├── main.py                  point d'entree
-├── .env                     cles API (Mistral + Tuya), jamais versionne
+├── main.py                  entry point
+├── .env                     API keys (Mistral + Tuya), never committed
+├── Dockerfile               container image (see Docker section)
 ├── config/
-│   ├── assistant.yaml       wake words, modeles, voix, parametres audio, memoire
-│   ├── devices.yaml         objets connectes : id Tuya, codes, alias oraux, pieces
-│   └── scenes.yaml          scenes / ambiances (mode cinema, bonne nuit...)
+│   ├── assistant.yaml       wake words, models, voice, audio, claps, memory
+│   ├── devices.yaml         devices: Tuya ids, codes, spoken aliases, rooms
+│   └── scenes.yaml          scenes / moods (cinema mode, good night...)
 ├── assistant/
-│   ├── core.py              boucle principale (wake -> STT -> LLM -> TTS)
-│   ├── settings.py          chargement .env + YAML
-│   ├── tools.py             definition des outils exposes au LLM
-│   ├── timers.py            minuteurs vocaux
-│   ├── audio/               micro, wake word (Vosk), enregistreur, haut-parleur
-│   ├── brain/               client Mistral (STT, chat+outils, TTS, resumes) et prompts
-│   ├── memory/              base SQLite des conversations (FTS5)
-│   └── home/                client Tuya, registre devices/scenes, controleur
+│   ├── core.py              main loop (wake -> STT -> LLM -> TTS)
+│   ├── settings.py          .env + YAML loading
+│   ├── tools.py             tools exposed to the LLM
+│   ├── timers.py            voice timers
+│   ├── audio/               mic, wake word (Vosk), claps, recorder, speaker
+│   ├── brain/               Mistral client (STT, streamed chat+tools, TTS) and prompts
+│   ├── memory/              SQLite conversation store (FTS5)
+│   └── home/                Tuya client, device/scene registry, controller
 ├── scripts/
-│   └── tuya_inspect.py      liste l'etat et les commandes d'un device Tuya
-├── tests/                   suite pytest (claps, memoire, audio, registre)
-├── data/                    memory.db (cree automatiquement)
-├── models/                  (optionnel) modele Vosk extrait manuellement
-└── legacy/                  anciens prototypes
+│   └── tuya_inspect.py      lists a Tuya device's state and command codes
+├── tests/                   pytest suite (claps, memory, audio, registry)
+├── data/                    memory.db (created automatically)
+├── models/                  (optional) manually extracted Vosk model
+└── legacy/                  old prototypes
 ```
 
-## Installation
+## Install
 
 ```bash
 pip install -r requirements.txt
 python main.py
 ```
 
-Au premier lancement, Vosk telecharge le modele francais automatiquement.
-Sinon : telecharger `vosk-model-small-fr-0.22` sur https://alphacephei.com/vosk/models
-et l'extraire dans `models/`.
+On first run, Vosk downloads the French model automatically. Otherwise:
+download `vosk-model-small-fr-0.22` from https://alphacephei.com/vosk/models
+and extract it into `models/`.
 
-Le `.env` doit contenir :
+The `.env` file must contain (see `.env.example`):
 
 ```
 MISTRAL_API_KEY=...
-ACCESS_ID=...        # Tuya IoT Platform
+ACCESS_ID=...        # Tuya IoT platform
 ACCESS_SECRET=...
-DEVICE_ID=...        # utilise par ${DEVICE_ID} dans devices.yaml
+DEVICE_ID=...        # used by ${DEVICE_ID} in devices.yaml
 ```
 
-## Utilisation
+## Usage
 
 ```bash
-python main.py            # mode vocal complet
-python main.py --text     # REPL texte, pratique pour tester outils et memoire
-python main.py --no-tts   # vocal mais reponses ecrites seulement
-python main.py --mic-test # calibre silence_threshold (niveau micro en direct)
+python main.py            # full voice mode
+python main.py --text     # text REPL, handy to test tools and memory
+python main.py --no-tts   # voice mode with written replies only
+python main.py --mic-test # calibrate silence_threshold and claps (live levels)
 ```
 
-## Optimisations de latence
+## Docker
 
-- **Wake word en grammaire restreinte** : Vosk ne reconnait que les wake
-  phrases (`wake.use_grammar`), detection plus fiable et moins de CPU.
-- **Reponse streamee** : le LLM est appele en streaming ; chaque phrase
-  terminee part immediatement en synthese vocale pendant que le modele
-  continue d'ecrire, et la lecture est pipelinee (la phrase suivante se
-  synthetise pendant que la precedente joue).
-- **Tuya** : token pre-chauffe au demarrage, connexion HTTP reutilisee.
-- **Archivage en arriere-plan** : le resume d'une conversation inactive ne
-  bloque jamais la prise d'une nouvelle commande.
-- **STT en memoire** (pas de fichier temporaire) et transcription sautee si
-  aucun son au-dessus du seuil n'a ete capte.
-- Les timings s'affichent apres chaque tour : `(stt 0.8s | reponse 2.1s)`.
+```bash
+docker build -t smart-home .
+docker run --rm -it \
+  --env-file .env \
+  --device /dev/snd \
+  -v smart_home_data:/app/data \
+  -v smart_home_models:/app/models \
+  smart-home
+```
 
-Exemples a l'oral :
+Notes:
+- `--device /dev/snd` passes the sound card through (Linux host). On Windows
+  or macOS, Docker has no direct microphone access: run natively there, or
+  target a Linux box (Raspberry Pi in the living room is the natural fit).
+- The two named volumes persist the conversation memory and the Vosk model
+  across container rebuilds.
+- Text mode works anywhere: `docker run --rm -it --env-file .env smart-home
+  python main.py --text --no-tts`.
+
+## Latency optimizations
+
+- **Grammar-restricted wake word**: Vosk only recognizes the wake phrases
+  (`wake.use_grammar`), more reliable and cheaper on CPU.
+- **Streamed replies**: the LLM is called in streaming mode; every finished
+  sentence goes straight to speech synthesis while the model keeps writing,
+  and playback is pipelined (the next sentence is synthesized while the
+  previous one plays).
+- **Tuya**: token pre-warmed at startup, HTTP connection reused.
+- **Background archiving**: summarizing an idle conversation never delays
+  a new command.
+- **In-memory STT** (no temp file) and transcription skipped when nothing
+  above the threshold was captured.
+- Timings are printed after each turn: `(stt 0.8s | reponse 2.1s)`.
+
+Spoken examples:
 - "Jarvis, allume la lampe du salon"
 - "Ok Mistral, mode cinema"
 - "Jarvis, mets un minuteur de 10 minutes pour les pates"
 - "Jarvis, de quoi on avait parle hier a propos de mon voyage ?"
-- toute question generale (meteo du savoir, calculs, idees recette...)
+- any general question (knowledge, math, recipe ideas...)
 
-## Ajouter un objet connecte
+## Adding a device
 
-1. Recuperer son id sur la plateforme Tuya IoT (ou via l'app Smart Life).
-2. Decouvrir ses codes de commande :
+1. Get its id from the Tuya IoT platform (or the Smart Life app).
+2. Discover its command codes:
    `python scripts/tuya_inspect.py <device_id>`
-3. Ajouter une entree dans `config/devices.yaml` avec ses `aliases` oraux.
-4. (Optionnel) L'utiliser dans des scenes de `config/scenes.yaml`.
+3. Add an entry in `config/devices.yaml` with its spoken `aliases`.
+4. (Optional) Use it in scenes in `config/scenes.yaml`.
 
-Aucun changement de code necessaire : le LLM decouvre les devices et scenes
-via le prompt systeme, et `devices.yaml` / `scenes.yaml` sont recharges a
-chaque nouvelle conversation (pas besoin de redemarrer).
+No code change needed: the LLM discovers devices and scenes through the
+system prompt, and `devices.yaml` / `scenes.yaml` are reloaded at every new
+conversation (no restart required).
 
 ## Tests
 
@@ -151,8 +175,8 @@ chaque nouvelle conversation (pas besoin de redemarrer).
 python -m pytest
 ```
 
-## Changer le wake word
+## Changing the wake word
 
-Editer `wake.phrases` dans `config/assistant.yaml`. Astuce : Vosk transcrit
-parfois mal les noms propres, ajouter des variantes phonetiques proches
-ameliore beaucoup la detection.
+Edit `wake.phrases` in `config/assistant.yaml`. Tip: Vosk sometimes
+mis-transcribes proper nouns; adding close phonetic variants greatly
+improves detection.
