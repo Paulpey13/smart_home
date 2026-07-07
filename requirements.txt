@@ -1,0 +1,8 @@
+requests
+python-dotenv
+mistralai
+sounddevice
+numpy
+vosk
+pyyaml
+pygame

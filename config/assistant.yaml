@@ -1,0 +1,51 @@
+# Configuration generale de l'assistant vocal.
+
+name: Jarvis
+language: fr
+
+wake:
+  # Phrases qui reveillent l'assistant (detectees en local par Vosk, hors ligne).
+  # Vosk transcrit parfois mal les noms propres : on ajoute des variantes proches.
+  phrases:
+    - jarvis
+    - ok jarvis
+    - okay jarvis
+    - ok mistral
+    - okay mistral
+    - gervais
+    - ok gervais
+  # Modele Vosk francais (telecharge automatiquement au premier lancement,
+  # ou a extraire manuellement dans models/ depuis https://alphacephei.com/vosk/models)
+  vosk_model: vosk-model-small-fr-0.22
+  # Restreint la reconnaissance aux wake phrases uniquement :
+  # beaucoup plus fiable et moins gourmand en CPU. Mettre false pour revenir
+  # a la dictee complete.
+  use_grammar: true
+
+audio:
+  sample_rate: 16000
+  block_size: 4000          # ~250 ms par bloc
+  command_max_sec: 10       # duree max d'une commande vocale (une fois qu'on parle)
+  silence_threshold: 250    # energie RMS en dessous de laquelle c'est du silence
+                            # (calibrer avec : python main.py --mic-test)
+  silence_sec: 1.2          # silence qui marque la fin de la commande
+  speech_onset_sec: 5       # temps laisse pour commencer a parler apres le wake word
+  follow_up_enabled: true   # apres une reponse, continue d'ecouter sans wake word
+  follow_up_sec: 6          # temps laisse pour enchainer sans redire le wake word
+
+models:
+  llm: mistral-large-latest        # cerveau principal (outils, conversation)
+  llm_light: mistral-small-latest  # taches legeres (resumes de conversations)
+  stt: voxtral-mini-latest         # transcription des commandes
+  tts: voxtral-mini-tts-2603       # synthese vocale
+
+tts:
+  enabled: true
+  # Voix clonee (celle de Paul). Laisser vide pour la voix par defaut.
+  voice_id: "7f80dcec-7fd8-4f6d-87aa-60c4aecf4735"
+
+memory:
+  db_file: data/memory.db
+  recent_summaries: 8          # nb de resumes injectes dans le prompt systeme
+  max_history_messages: 24     # nb de messages gardes dans le contexte LLM
+  conversation_idle_min: 5     # minutes sans interaction avant archivage de la conversation

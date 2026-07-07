@@ -1,0 +1,41 @@
+# Objets connectes de la maison.
+#
+# Chaque device :
+#   name           : nom lisible
+#   protocol       : tuya (seul protocole supporte pour l'instant)
+#   tuya_device_id : id du device sur la plateforme Tuya IoT
+#                    (${VAR} est remplace par la variable d'environnement du .env)
+#   category       : switch | light | ... (informatif)
+#   codes          : mapping capacite -> code Tuya du device
+#                    (utiliser scripts/tuya_inspect.py pour decouvrir les codes)
+#   aliases        : toutes les facons de le nommer a l'oral
+#   room           : piece de la maison
+#
+# Exemple pour ajouter une ampoule :
+#   ampoule_chambre:
+#     name: Ampoule de la chambre
+#     protocol: tuya
+#     tuya_device_id: "xxxxxxxxxxxxxxxxxxxx"
+#     category: light
+#     codes:
+#       power: switch_led
+#       brightness: bright_value_v2
+#     aliases: [la lumiere de la chambre, l'ampoule de la chambre]
+#     room: chambre
+
+devices:
+  prise_salon:
+    name: Prise du salon
+    protocol: tuya
+    tuya_device_id: ${DEVICE_ID}
+    category: switch
+    codes:
+      power: switch_1
+    aliases:
+      - la prise
+      - la prise du salon
+      - la lampe
+      - la lampe du salon
+      - la lumiere
+      - la lumiere du salon
+    room: salon

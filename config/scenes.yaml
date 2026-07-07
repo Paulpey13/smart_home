@@ -1,0 +1,38 @@
+# Scenes / ambiances : une scene regroupe plusieurs actions sur les devices.
+#
+# Chaque scene :
+#   name    : nom lisible
+#   aliases : comment la declencher a l'oral
+#   actions : liste d'actions { device: <cle de devices.yaml>, action: on|off }
+#             (d'autres actions viendront : brightness, color, ...)
+
+scenes:
+  cinema:
+    name: Mode cinema
+    aliases:
+      - mode cinema
+      - soiree film
+      - on regarde un film
+    actions:
+      - device: prise_salon
+        action: "off"
+
+  bonne_nuit:
+    name: Bonne nuit
+    aliases:
+      - bonne nuit
+      - mode nuit
+      - je vais dormir
+    actions:
+      - device: prise_salon
+        action: "off"
+
+  reveil:
+    name: Reveil
+    aliases:
+      - mode reveil
+      - bonjour la maison
+      - allume la maison
+    actions:
+      - device: prise_salon
+        action: "on"
